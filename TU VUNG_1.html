@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>拖拽配对：词语–拼音–越文</title>
+  <style>
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: #f5f7fb;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 { text-align: center; margin-bottom: 4px; }
+    .sub {
+      text-align: center;
+      color: #555;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+    #game {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 16px;
+    }
+    /* 左侧：可拖动的词语 */
+    #tiles {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-content: flex-start;
+      min-height: 180px;
+    }
+    .tile {
+      padding: 6px 10px;
+      background: #fff6e5;
+      border: 1px solid #f0c36c;
+      border-radius: 6px;
+      cursor: grab;
+      font-size: 18px;
+      color: #b22222;
+      user-select: none;
+      transition: transform 0.1s, box-shadow 0.1s, background 0.2s;
+    }
+    .tile.dragging {
+      opacity: 0.8;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+      transform: scale(1.05);
+      cursor: grabbing;
+    }
+    /* 右侧：目标区（拼音+越文） */
+    #zones {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 10px;
+    }
+    .zone {
+      border: 1px dashed #b0c4de;
+      border-radius: 8px;
+      padding: 6px 8px;
+      background: #f9fbff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 70px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .zone.drag-over {
+      background: #eef4ff;
+      border-color: #5b8def;
+    }
+    .hint {
+      font-size: 14px;
+      color: #333;
+      margin-bottom: 4px;
+    }
+    .hint .viet {
+      color: #00796b;
+      font-size: 13px;
+    }
+    .slot-text {
+      font-size: 18px;
+      color: #aaa;
+      text-align: right;
+    }
+    .zone.correct {
+      border-style: solid;
+      border-color: #4caf50;
+      background: #f1fff4;
+    }
+    .zone.correct .slot-text {
+      color: #b22222;
+    }
+    #controls {
+      max-width: 1000px;
+      margin: 12px auto 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      color: #555;
+    }
+    button {
+      padding: 6px 14px;
+      border-radius: 6px;
+      border: none;
+      background: #4f8cff;
+      color: #fff;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover { background: #3d71d9; }
+    #message {
+      font-weight: bold;
+      color: #4caf50;
+    }
+    @media (max-width: 800px) {
+      #game { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <h1>拖拽配对：词语 – Pinyin – Nghĩa tiếng Việt</h1>
+  <div class="sub">
+    把左边的<strong>汉语词语</strong>拖到右边<strong>对应的拼音和越南语</strong>上。<br/>
+    Kéo thẻ từ Hán ở bên trái sang ô ghép đúng <em>pinyin + nghĩa tiếng Việt</em>.
+  </div>
+
+  <div id="game">
+    <div id="tiles"></div>
+    <div id="zones"></div>
+  </div>
+
+  <div id="controls">
+    <div id="message"></div>
+    <button id="resetBtn">重新开始 / Chơi lại</button>
+  </div>
+
+  <script>
+    // 只用你图片里的 18 个词
+    const WORDS = [
+      // 第一列
+      { id: 1, hanzi: "招手",   pinyin: "zhāoshǒu",      viet: "vẫy tay" },
+      { id: 2, hanzi: "老板",   pinyin: "lǎobǎn",        viet: "ông chủ / bà chủ" },
+      { id: 3, hanzi: "总算",   pinyin: "zǒngsuàn",      viet: "cuối cùng cũng" },
+      { id: 4, hanzi: "手续",   pinyin: "shǒuxù",        viet: "thủ tục" },
+      { id: 5, hanzi: "办手续", pinyin: "bàn shǒuxù",    viet: "làm thủ tục" },
+      { id: 6, hanzi: "顺利",   pinyin: "shùnlì",        viet: "thuận lợi, suôn sẻ" },
+      { id: 7, hanzi: "酒店",   pinyin: "jiǔdiàn",       viet: "khách sạn" },
+      { id: 8, hanzi: "出口",   pinyin: "chūkǒu",        viet: "xuất khẩu" },
+      { id: 9, hanzi: "进口",   pinyin: "jìnkǒu",        viet: "nhập khẩu" },
+      // 第二列
+      { id: 10, hanzi: "产品",       pinyin: "chǎnpǐn",          viet: "sản phẩm" },
+      { id: 11, hanzi: "广告",       pinyin: "guǎnggào",         viet: "quảng cáo" },
+      { id: 12, hanzi: "货样",       pinyin: "huòyàng",          viet: "hàng mẫu" },
+      { id: 13, hanzi: "税",         pinyin: "shuì",             viet: "thuế" },
+      { id: 14, hanzi: "交税",       pinyin: "jiāo shuì",        viet: "nộp thuế" },
+      { id: 15, hanzi: "免税",       pinyin: "miǎnshuì",         viet: "miễn thuế" },
+      { id: 16, hanzi: "商业",       pinyin: "shāngyè",          viet: "thương mại, kinh doanh" },
+      { id: 17, hanzi: "价值",       pinyin: "jiàzhí",           viet: "giá trị" },
+      { id: 18, hanzi: "商业价值",   pinyin: "shāngyè jiàzhí",   viet: "giá trị thương mại" }
+    ];
+
+    const tilesContainer = document.getElementById("tiles");
+    const zonesContainer = document.getElementById("zones");
+    const messageEl = document.getElementById("message");
+    const resetBtn = document.getElementById("resetBtn");
+    let remaining = WORDS.length;
+
+    function shuffle(arr) {
+      return arr.slice().sort(() => Math.random() - 0.5);
+    }
+
+    function initGame() {
+      tilesContainer.innerHTML = "";
+      zonesContainer.innerHTML = "";
+      messageEl.textContent = "";
+      remaining = WORDS.length;
+
+      // 右边：目标区（拼音 + 越文）
+      WORDS.forEach(w => {
+        const zone = document.createElement("div");
+        zone.className = "zone";
+        zone.dataset.id = w.id;
+        zone.innerHTML = `
+          <div class="hint">
+            <strong>${w.pinyin}</strong><br/>
+            <span class="viet">${w.viet}</span>
+          </div>
+          <div class="slot-text">拖这里</div>
+        `;
+        addZoneEvents(zone);
+        zonesContainer.appendChild(zone);
+      });
+
+      // 左边：打乱顺序的汉字卡片
+      shuffle(WORDS).forEach(w => {
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        tile.textContent = w.hanzi;
+        tile.draggable = true;
+        tile.dataset.id = w.id;
+        addTileEvents(tile);
+        tilesContainer.appendChild(tile);
+      });
+    }
+
+    function addTileEvents(tile) {
+      tile.addEventListener("dragstart", e => {
+        tile.classList.add("dragging");
+        e.dataTransfer.setData("text/plain", tile.dataset.id);
+      });
+      tile.addEventListener("dragend", () => {
+        tile.classList.remove("dragging");
+      });
+    }
+
+    function addZoneEvents(zone) {
+      zone.addEventListener("dragover", e => {
+        e.preventDefault();
+        zone.classList.add("drag-over");
+      });
+      zone.addEventListener("dragleave", () => {
+        zone.classList.remove("drag-over");
+      });
+      zone.addEventListener("drop", e => {
+        e.preventDefault();
+        zone.classList.remove("drag-over");
+        const tileId = e.dataTransfer.getData("text/plain");
+        const zoneId = zone.dataset.id;
+        if (!tileId) return;
+
+        const tile = document.querySelector(`.tile[data-id="${tileId}"]`);
+        if (!tile) return;
+
+        if (tileId === zoneId) {
+          // 正确
+          zone.classList.add("correct");
+          const slot = zone.querySelector(".slot-text");
+          slot.textContent = tile.textContent;
+          tile.remove();
+          remaining--;
+          if (remaining === 0) {
+            messageEl.textContent = "🎉 全部完成！Làm xong hết rồi!";
+          }
+        } else {
+          // 错误提示
+          zone.style.borderColor = "#e53935";
+          setTimeout(() => {
+            zone.style.borderColor =
+              zone.classList.contains("correct") ? "#4caf50" : "#b0c4de";
+          }, 250);
+        }
+      });
+    }
+
+    resetBtn.addEventListener("click", initGame);
+    initGame(); // 进入页面自动开始
+  </script>
+</body>
+</html>
